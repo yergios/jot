@@ -1,5 +1,6 @@
 # ./build           debug build into bin/debug, optimizations off for debuggers
-# ./build release   optimized build into bin/release, without debug info
+# ./build release   optimized build into bin/release. It keeps its symbols,
+#                   so profilers can name functions.
 # ./build clean     remove bin
 $ErrorActionPreference = 'Stop'
 
@@ -39,7 +40,7 @@ switch -CaseSensitive ($config) {
         Run go build '-gcflags=all=-N -l' -o "bin/debug/$exe" .
     }
     'release' {
-        Run go build -trimpath '-ldflags=-s -w' -o "bin/release/$exe" .
+        Run go build -trimpath -o "bin/release/$exe" .
     }
     'clean' {
         if (Test-Path bin) {

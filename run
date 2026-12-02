@@ -4,16 +4,41 @@
 # ./run [release] a b   pass a b to the program
 # ./run -- release      pass release to the program instead
 # ./run test [flags]    go test ./..., flags such as -run Name narrow it down
+# ./run bench           build release, then time it with hyperfine
+# ./run profile [a b]   build release, then record it with samply, which
+#                       opens the profile in the browser
+#
+# bench and profile write into results/, named by date, machine and verb.
 set -eu
 
-config=debug
+# Prints a command, then runs it. stderr keeps the program's own output clean.
+run() {
+  printf '%s\n' "$*" >&2
+  exec "$@"
+}
+
+# need <tool> <url>: stops when the tool for $verb is not installed
+need() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    echo "./run $verb needs $1, see $2" >&2
+    exit 1
+  fi
+}
+
+# Empty until given, so bench and profile can refuse an explicit debug
+config=
+verb=
 while [ $# -gt 0 ]; do
   case $1 in
     debug | release) config=$1 ;;
     test)
       shift
-      printf '%s\n' "go test ./... $*" >&2
-      exec go test ./... "$@"
+      run go test ./... "$@"
+      ;;
+    bench | profile)
+      verb=$1
+      shift
+      break
       ;;
     --)
       shift
@@ -24,14 +49,41 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-exe=bin/$config/j
+ext=
 if [ "${OS:-}" = Windows_NT ]; then
-  exe=$exe.exe
+  ext=.exe
 fi
+
+if [ -n "$verb" ]; then
+  if [ "$config" = debug ]; then
+    echo "./run $verb always uses the release build" >&2
+    exit 1
+  fi
+  if [ $verb = bench ] && [ $# -gt 0 ]; then
+    echo "./run bench takes no program arguments, run hyperfine yourself for those" >&2
+    exit 1
+  fi
+  case $verb in
+    bench) need hyperfine https://github.com/sharkdp/hyperfine ;;
+    profile) need samply https://github.com/mstange/samply ;;
+  esac
+  # Always, a stale binary would measure old code
+  ./build release >&2
+  exe=bin/release/j$ext
+  machine=$(uname -n)
+  out=results/$(date +%Y-%m-%dT%H%M%S)-${machine%%.*}-$verb
+  mkdir -p results
+  case $verb in
+    # -N runs the program without a shell, which would add its own startup
+    bench) run hyperfine -N --warmup 3 --export-json "$out.json" \
+      --export-markdown "$out.md" "$exe" ;;
+    profile) run samply record -o "$out.json" -- "$exe" "$@" ;;
+  esac
+fi
+
+exe=bin/${config:-debug}/j$ext
 if [ ! -f "$exe" ]; then
   # stderr, so a first run's build log does not mix with the program's output
-  ./build "$config" >&2
+  ./build "${config:-debug}" >&2
 fi
-# stderr keeps the program's own output clean
-printf '%s\n' "$exe $*" >&2
-exec "$exe" "$@"
+run "$exe" "$@"
