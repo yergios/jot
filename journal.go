@@ -28,6 +28,7 @@ const (
 	actList
 	actDone
 	actHelp
+	actVersion
 )
 
 type command struct {
@@ -73,6 +74,10 @@ func parseArgs(args []string) command {
 	case "help", "-h", "--help":
 		if len(args) == 1 {
 			return command{action: actHelp}
+		}
+	case "--version":
+		if len(args) == 1 {
+			return command{action: actVersion}
 		}
 	}
 	return command{action: actLog, text: strings.Join(args, " ")}

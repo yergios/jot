@@ -12,10 +12,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
 )
+
+// Set by the release build with -ldflags "-X main.version=..."
+var version = "dev"
 
 const usage = `Usage:
   j                  open today's notes in the editor
@@ -27,6 +31,7 @@ const usage = `Usage:
   j done|d <n>       tick todo n of that list
   j done|d           pick the todo to tick, with fzf when installed
   j -- <text>        log text that starts with one of the words above
+  j --version        print the version
 
 Notes live in $J_DIR, by default ~/notes/journal. The editor is $VISUAL,
 then $EDITOR, then nvim.
@@ -41,8 +46,12 @@ func main() {
 
 func run(args []string) error {
 	cmd := parseArgs(args)
-	if cmd.action == actHelp {
+	switch cmd.action {
+	case actHelp:
 		fmt.Print(usage)
+		return nil
+	case actVersion:
+		fmt.Println("j", versionString())
 		return nil
 	}
 	dir, err := notesDir()
@@ -140,6 +149,18 @@ func run(args []string) error {
 		return nil
 	}
 	return nil
+}
+
+// versionString falls back to the module version, which go build sets from
+// the git checkout
+func versionString() string {
+	if version != "dev" {
+		return version
+	}
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return info.Main.Version
+	}
+	return version
 }
 
 func notesDir() (string, error) {
