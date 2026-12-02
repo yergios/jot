@@ -1,8 +1,9 @@
 #!/bin/sh
 # ./build           debug build into bin/debug, optimizations off for debuggers
 # ./build release   optimized build into bin/release, without debug info
-# ./build dist      release builds for Linux, macOS (arm64 and amd64) and
-#                   Windows into bin/dist. sh only, cross-builds run on Linux.
+# ./build dist      release binaries for Linux, macOS and Windows, amd64 and
+#                   arm64, with SHA256SUMS into bin/dist. sh only, needs
+#                   sha256sum. VERSION=v1.2.3 stamps the version into them.
 # ./build clean     remove bin
 set -eu
 
@@ -35,15 +36,24 @@ case ${1:-debug} in
   debug) run go build "-gcflags=all=-N -l" -o "bin/debug/$exe" . ;;
   release) run go build -trimpath "-ldflags=-s -w" -o "bin/release/$exe" . ;;
   dist)
-    for target in linux/amd64 darwin/arm64 darwin/amd64 windows/amd64; do
+    # The release binaries. The release workflow sets VERSION to the tag.
+    ldflags="-s -w"
+    if [ -n "${VERSION:-}" ]; then
+      ldflags="$ldflags -X main.version=$VERSION"
+    fi
+    # Only this run's files, the release uploads all of bin/dist
+    run rm -rf bin/dist
+    for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
       os=${target%/*}
       arch=${target#*/}
       out=bin/dist/j-$os-$arch
       if [ "$os" = windows ]; then
         out=$out.exe
       fi
-      run env GOOS="$os" GOARCH="$arch" go build -trimpath "-ldflags=-s -w" -o "$out" .
+      run env CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath "-ldflags=$ldflags" -o "$out" .
     done
+    cd bin/dist
+    run sha256sum j-* >SHA256SUMS
     ;;
   clean) run rm -rf bin ;;
   *) usage ;;
