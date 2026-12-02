@@ -56,6 +56,8 @@ func TestParseArgs(t *testing.T) {
 		{[]string{"help"}, command{action: actHelp}},
 		{[]string{"-h"}, command{action: actHelp}},
 		{[]string{"help", "Ana", "move"}, command{action: actLog, text: "help Ana move"}},
+		{[]string{"--version"}, command{action: actVersion}},
+		{[]string{"--version", "bump"}, command{action: actLog, text: "--version bump"}},
 	}
 	for _, tt := range tests {
 		if got := parseArgs(tt.args); got != tt.want {
