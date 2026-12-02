@@ -1,0 +1,4 @@
+/bin/
+# A plain go build writes the binary next to go.mod
+/jot
+/jot.exe

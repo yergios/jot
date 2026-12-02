@@ -1,0 +1,37 @@
+#!/bin/sh
+# ./run                 run the debug build, building it first if it is missing
+# ./run release         same with the release build (./run debug is the default)
+# ./run [release] a b   pass a b to the program
+# ./run -- release      pass release to the program instead
+# ./run test [flags]    go test ./..., flags such as -run Name narrow it down
+set -eu
+
+config=debug
+while [ $# -gt 0 ]; do
+  case $1 in
+    debug | release) config=$1 ;;
+    test)
+      shift
+      printf '%s\n' "go test ./... $*" >&2
+      exec go test ./... "$@"
+      ;;
+    --)
+      shift
+      break
+      ;;
+    *) break ;;
+  esac
+  shift
+done
+
+exe=bin/$config/j
+if [ "${OS:-}" = Windows_NT ]; then
+  exe=$exe.exe
+fi
+if [ ! -f "$exe" ]; then
+  # stderr, so a first run's build log does not mix with the program's output
+  ./build "$config" >&2
+fi
+# stderr keeps the program's own output clean
+printf '%s\n' "$exe $*" >&2
+exec "$exe" "$@"

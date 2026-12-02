@@ -1,0 +1,50 @@
+#!/bin/sh
+# ./build           debug build into bin/debug, optimizations off for debuggers
+# ./build release   optimized build into bin/release, without debug info
+# ./build dist      release builds for Linux, macOS (arm64 and amd64) and
+#                   Windows into bin/dist. sh only, cross-builds run on Linux.
+# ./build clean     remove bin
+set -eu
+
+usage() {
+  echo "usage: ./build [debug | release | dist | clean]" >&2
+  exit 2
+}
+
+# Prints a command, quoting arguments with spaces, then runs it. stderr keeps
+# the program's own output clean.
+run() {
+  line=
+  for arg; do
+    case $arg in
+      *' '*) line="$line '$arg'" ;;
+      *) line="$line $arg" ;;
+    esac
+  done
+  printf '%s\n' "${line# }" >&2
+  "$@"
+}
+
+exe=j
+if [ "${OS:-}" = Windows_NT ]; then
+  exe=$exe.exe
+fi
+
+[ $# -le 1 ] || usage
+case ${1:-debug} in
+  debug) run go build "-gcflags=all=-N -l" -o "bin/debug/$exe" . ;;
+  release) run go build -trimpath "-ldflags=-s -w" -o "bin/release/$exe" . ;;
+  dist)
+    for target in linux/amd64 darwin/arm64 darwin/amd64 windows/amd64; do
+      os=${target%/*}
+      arch=${target#*/}
+      out=bin/dist/j-$os-$arch
+      if [ "$os" = windows ]; then
+        out=$out.exe
+      fi
+      run env GOOS="$os" GOARCH="$arch" go build -trimpath "-ldflags=-s -w" -o "$out" .
+    done
+    ;;
+  clean) run rm -rf bin ;;
+  *) usage ;;
+esac
